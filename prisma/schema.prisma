@@ -1,0 +1,175 @@
+// Learnbot — Prisma schema
+// Local PostgreSQL, self-hosted. Run: pnpm/npm run db:migrate
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Authentication + study streak ────────────────────────────
+// Credentials auth stores a bcrypt hash on the user. Google (OAuth) users
+// have no password, so passwordHash is optional. emailVerified/image are
+// required by the Auth.js Prisma adapter.
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String?
+  passwordHash  String? // null for OAuth-only (Google) accounts
+  emailVerified DateTime?
+  image         String?
+  // Study streak, updated on every successful login.
+  streak        Int       @default(0)
+  longestStreak Int       @default(0)
+  lastLoginAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  votes      Vote[]
+  pastPapers PastPaper[]
+  accounts   Account[]
+  sessions   Session[]
+  resources  Resource[]
+  uploads    FileAsset[]
+}
+
+// ─── Auth.js (NextAuth) adapter tables ────────────────────────
+// Sessions stay JWT-based (required by the Credentials provider), so the
+// Session table is unused at runtime but kept for adapter compatibility.
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ─── Resource portal ──────────────────────────────────────────
+model Subject {
+  id        String     @id @default(cuid())
+  name      String     @unique
+  slug      String     @unique
+  color     String     @default("#7c5cff")
+  resources Resource[]
+}
+
+enum ResourceType {
+  NOTES
+  VIDEO
+  LINK
+  PDF
+  DATASET
+}
+
+model Resource {
+  id          String       @id @default(cuid())
+  title       String
+  description String       @default("")
+  // A resource is either an external link (url) or an uploaded file (file).
+  url         String?
+  type        ResourceType @default(LINK)
+  subjectId   String
+  subject     Subject      @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  uploaderId  String?
+  uploader    User?        @relation(fields: [uploaderId], references: [id], onDelete: SetNull)
+  fileId      String?      @unique
+  file        FileAsset?   @relation(fields: [fileId], references: [id], onDelete: SetNull)
+  createdAt   DateTime     @default(now())
+
+  votes Vote[]
+
+  // Text search hits title + description; index the common filter path.
+  @@index([subjectId])
+}
+
+// A file physically stored on the server's disk (the mounted hard drive).
+// Only metadata lives in Postgres; bytes live at STORAGE_DIR/storedName.
+model FileAsset {
+  id         String    @id @default(cuid())
+  fileName   String // original upload name, shown to users
+  storedName String    @unique // random name on disk (never user-controlled)
+  mimeType   String
+  size       Int // bytes
+  uploaderId String?
+  uploader   User?     @relation(fields: [uploaderId], references: [id], onDelete: SetNull)
+  createdAt  DateTime  @default(now())
+
+  resource Resource?
+}
+
+model Vote {
+  id         String   @id @default(cuid())
+  value      Int // +1 upvote, -1 downvote
+  userId     String
+  resourceId String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  resource   Resource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  // One vote per user per resource — enforced at the DB level.
+  @@unique([userId, resourceId])
+  @@index([resourceId])
+}
+
+// ─── Past paper tracker + timer ───────────────────────────────
+enum PaperStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+}
+
+model PastPaper {
+  id        String      @id @default(cuid())
+  userId    String
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subject   String
+  year      Int
+  title     String
+  status    PaperStatus @default(NOT_STARTED)
+  // Cumulative focused time in seconds, appended by the study timer.
+  timeSpent Int         @default(0)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  @@index([userId])
+}
+
+// ─── Club matcher ─────────────────────────────────────────────
+model Club {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String   @default("")
+  meetingInfo String   @default("")
+  // Interest tags matched against the quiz answers.
+  tags        String[]
+}

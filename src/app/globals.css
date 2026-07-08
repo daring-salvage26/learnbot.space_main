@@ -1,0 +1,79 @@
+@import url("https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  body {
+    @apply bg-ink text-chalk font-body antialiased;
+    background-image:
+      radial-gradient(60rem 40rem at 85% -10%, rgba(124, 92, 255, 0.12), transparent 60%),
+      radial-gradient(50rem 30rem at -10% 10%, rgba(56, 232, 176, 0.08), transparent 55%);
+    background-attachment: fixed;
+  }
+
+  h1, h2, h3 {
+    @apply font-display tracking-tight;
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-2xl border border-white/8 bg-slate-850/70 shadow-card backdrop-blur-sm;
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold
+      transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-grape/70
+      focus-visible:ring-offset-2 focus-visible:ring-offset-ink disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .btn-primary {
+    @apply btn bg-grape text-white hover:bg-grape-deep shadow-glow;
+  }
+
+  .btn-ghost {
+    @apply btn border border-white/10 bg-white/0 text-chalk hover:bg-white/5;
+  }
+
+  .input {
+    @apply w-full rounded-xl border border-white/10 bg-slate-925/60 px-4 py-2.5 text-sm text-chalk
+      placeholder:text-chalk/40 focus:border-grape/60 focus:outline-none focus:ring-2 focus:ring-grape/30;
+  }
+
+  .eyebrow {
+    @apply font-mono text-xs uppercase tracking-[0.2em] text-grape-soft;
+  }
+}
+
+@layer utilities {
+  /* 3D flip card primitives for the Flashcard Arena. */
+  .perspective {
+    perspective: 1200px;
+  }
+  .preserve-3d {
+    transform-style: preserve-3d;
+  }
+  .backface-hidden {
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+  }
+  .rotate-y-180 {
+    transform: rotateY(180deg);
+  }
+  .border-white\/8 {
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}

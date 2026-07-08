@@ -1,0 +1,76 @@
+# Learnbot — full self-hosted stack.
+#   docker compose up -d --build
+#
+# Set these in your .env before running:
+#   AUTH_SECRET, AUTH_URL, AUTH_TRUST_HOST, AUTH_GOOGLE_ID/SECRET, OLLAMA_MODEL
+#   HOST_STORAGE_DIR  -> absolute path on your mounted hard drive for uploads
+#                       e.g. HOST_STORAGE_DIR=/mnt/hdd/learnbot
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: learnbot-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: learnbot
+      POSTGRES_PASSWORD: learnbot
+      POSTGRES_DB: learnbot
+    volumes:
+      - learnbot_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U learnbot -d learnbot"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: learnbot-ollama
+    restart: unless-stopped
+    volumes:
+      - learnbot_ollama:/root/.ollama
+    # Uncomment for NVIDIA GPU acceleration (needs nvidia-container-toolkit):
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+
+  app:
+    build: .
+    container_name: learnbot-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      ollama:
+        condition: service_started
+    env_file:
+      - .env
+    environment:
+      # Inside the compose network, services are reached by name -- these
+      # override whatever localhost values are in your .env.
+      DATABASE_URL: "postgresql://learnbot:learnbot@db:5432/learnbot?schema=public"
+      OLLAMA_URL: "http://ollama:11434"
+      STORAGE_DIR: "/data/uploads"
+      # Set SEED_ON_START=true once, on first boot, to load demo data.
+      SEED_ON_START: "${SEED_ON_START:-false}"
+    volumes:
+      # Left side is your hard drive path (from .env); right side is fixed.
+      - "${HOST_STORAGE_DIR:-./storage}:/data/uploads"
+    ports:
+      # Bound to localhost only -- Cloudflare Tunnel reaches it locally, so the
+      # port is never exposed to the LAN or the internet directly.
+      - "127.0.0.1:3000:3000"
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://localhost:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+
+volumes:
+  learnbot_pgdata:
+  learnbot_ollama:
